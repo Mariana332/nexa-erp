@@ -1,0 +1,37 @@
+name: Fix Nexa navigation
+on:
+  push:
+    paths:
+      - '.github/workflows/fix-navigation.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch navigation
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+          p = Path('index.html')
+          s = p.read_text(encoding='utf-8')
+          new_nav = """function navHTML(){return menus.map(([id,label,icon])=>`<button type=\"button\" data-route=\"${id}\" class=\"nav w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-bold ${current===id?'active':''}\"><i class=\"fa-solid fa-${icon} w-5 text-center\"></i><span>${label}</span></button>`).join('')}function renderNav(){const desktop=document.getElementById('nav'),mobile=document.getElementById('mobile-nav');if(desktop)desktop.innerHTML=navHTML();if(mobile)mobile.innerHTML=navHTML();document.querySelectorAll('[data-route]').forEach(btn=>{btn.onclick=()=>{go(btn.dataset.route);if(btn.closest('#mobile-nav'))toggleMobileNav()}})}"""
+          s, n1 = re.subn(r'function navHTML\(\).*?function go\(', new_nav + 'function go(', s, count=1, flags=re.S)
+          if n1 != 1:
+              raise SystemExit('nav block not found')
+          new_quick = """function quickAction(){const actions=[['Cliente','openClient'],['Produto','openProduct'],['Orçamento','openQuote'],['Pedido','openOrder'],['Lançamento financeiro','openTransaction'],['Movimentação de estoque','openStock']];openModal('Criar novo',actions.map(a=>`<button type=\"button\" data-quick=\"${a[1]}\" class=\"w-full text-left btn btn-secondary mb-2\"><i class=\"fa-solid fa-plus mr-2 text-nexa-500\"></i>${a[0]}</button>`).join(''));document.querySelectorAll('[data-quick]').forEach(btn=>btn.onclick=()=>{closeModal();setTimeout(()=>window[btn.dataset.quick](),0)})}"""
+          s, n2 = re.subn(r'function quickAction\(\).*?function toggleMobileNav\(', new_quick + 'function toggleMobileNav(', s, count=1, flags=re.S)
+          if n2 != 1:
+              raise SystemExit('quickAction block not found')
+          s = s.replace('onclick=\"backupData\"', 'onclick=\"backupData()\"')
+          p.write_text(s, encoding='utf-8')
+      - name: Commit patch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git diff --cached --quiet && exit 0
+          git commit -m "Fix Nexa ERP navigation and quick actions"
+          git push
