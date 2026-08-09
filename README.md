@@ -1,35 +1,51 @@
 # Nexa ERP
 
-ERP front-end para gestão de gráficas, publicado para GitHub Pages.
+ERP especializado para gráficas. O IXC é usado apenas como referência de profundidade de produto e integração entre áreas; o Nexa não reproduz código, identidade ou módulos de telecom.
 
 ## Módulos
 
-- Dashboard
-- CRM e clientes
+- CRM e Leads
+- Clientes e histórico 360°
 - Vendedores e comissão
 - Produtos e serviços
-- Orçamentos
+- Orçamentos e impressão
 - Conversão de orçamento em pedido
 - Vendas e pedidos
-- Produção
+- Produção: pré-produção, arte, aprovação, impressão, acabamento, conferência e embalagem
 - Estoque e insumos
-- Fornecedores
-- Financeiro / contas a receber e pagar
+- Compras e fornecedores
+- Financeiro: contas a receber/pagar e baixas
+- Entregas e retiradas
+- Relatórios
+- Usuários e perfis
 - Configurações
-- Backup e restauração JSON
+- Backup e restauração
+- Auditoria local
+
+## Fluxo principal
+
+```text
+Lead → Cliente → Orçamento → Aprovação → Pedido → Ordem de Produção
+→ Arte → Aprovação → Impressão → Acabamento → Conferência
+→ Embalagem → Entrega/Retirada → Financeiro
+```
 
 ## Publicação
 
-O projeto é estático e pode ser publicado pelo GitHub Pages em **Settings → Pages → Deploy from a branch → main → root**.
+GitHub Pages: **Settings → Pages → Deploy from a branch → `main` → `/ (root)`**.
 
-## Estado atual
+## Estado técnico
 
-A aplicação usa `localStorage` para persistência local. Isso é adequado para MVP, demonstração e uso individual. Para operação real com vários vendedores, o próximo passo é substituir a camada local por API + PostgreSQL + autenticação + permissões + auditoria.
+A versão atual é um ERP front-end/MVP operacional e usa `localStorage` para persistência. Isso permite testar o sistema pelo GitHub Pages, mas não substitui uma arquitetura multiusuário de produção.
 
-## Fluxo operacional
+Para produção, a próxima camada deve ser:
 
-Cliente → Orçamento → Aprovação → Pedido → Produção → Pronto → Entrega → Financeiro
+```text
+Next.js/React → API/Backend → PostgreSQL → Storage → Integrações
+```
 
-## Segurança
+Com autenticação, RBAC, auditoria server-side, backups, arquivos, WhatsApp oficial, pagamentos e emissão fiscal conforme a operação da gráfica.
 
-Não coloque senhas, tokens ou chaves de API no front-end. Integrações como WhatsApp oficial, emissão fiscal e banco de dados devem ficar no backend.
+Nunca coloque senhas, tokens ou chaves de API no front-end público.
+
+**Nexa ERP — gestão integrada para gráficas.**
