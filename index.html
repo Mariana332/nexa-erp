@@ -165,6 +165,7 @@
                     <input type="email" id="login-email" placeholder="seu@email.com" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
                     <input type="password" id="login-senha" placeholder="Senha" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
                     <button onclick="handleLogin()" id="btn-login" class="w-full py-2.5 bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold rounded-xl text-sm transition-all">Entrar</button>
+                    <button type="button" onclick="esqueciSenha()" class="w-full text-center text-xs text-gray-400 hover:text-nexa-500 hover:underline">Esqueci minha senha</button>
                 </div>
 
                 <!-- CADASTRO -->
@@ -175,6 +176,23 @@
                     <button onclick="handleSignup()" id="btn-signup" class="w-full py-2.5 bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold rounded-xl text-sm transition-all">Criar Conta</button>
                     <p class="text-xs text-gray-500">Novas contas entram como <strong>vendedor</strong>. O primeiro administrador é promovido direto no banco de dados (veja o guia de configuração).</p>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== TELA DE DEFINIR NOVA SENHA (após clicar no link do e-mail) ===================== -->
+    <div id="reset-senha-screen" class="fixed inset-0 bg-dark-900 z-50 hidden items-center justify-center p-4">
+        <div class="w-full max-w-sm space-y-6">
+            <div class="text-center space-y-2">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-nexa-500 to-nexa-700 flex items-center justify-center shadow-lg shadow-nexa-500/20 mx-auto">
+                    <i class="fa-solid fa-key text-dark-900 text-2xl font-bold"></i>
+                </div>
+                <h1 class="font-heading font-extrabold text-2xl tracking-wider text-white">Definir Nova Senha</h1>
+            </div>
+            <div class="bg-dark-800 border border-dark-600 rounded-2xl p-6 shadow-xl space-y-4">
+                <div id="reset-senha-error" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"></div>
+                <input type="password" id="reset-nova-senha" placeholder="Nova senha (mín. 6 caracteres)" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
+                <button onclick="confirmarNovaSenha()" class="w-full py-2.5 bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold rounded-xl text-sm transition-all">Salvar Nova Senha</button>
             </div>
         </div>
     </div>
@@ -1075,7 +1093,14 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-gray-400 mb-1">URL da Imagem</label>
-                            <input type="text" id="prod-img" placeholder="https://exemplo.com/foto.jpg" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
+                            <div class="flex gap-2">
+                                <input type="text" id="prod-img" placeholder="https://exemplo.com/foto.jpg" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
+                                <label class="shrink-0 w-10 h-10 flex items-center justify-center bg-dark-700 hover:bg-nexa-500 hover:text-dark-900 border border-dark-600 rounded-xl text-nexa-500 cursor-pointer transition-all" title="Enviar foto do computador/celular">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <input type="file" accept="image/*" onchange="uploadImagemProduto(event)" class="hidden">
+                                </label>
+                            </div>
+                            <p id="prod-img-upload-status" class="text-xs text-gray-500 mt-1"></p>
                         </div>
                     </div>
                     <div class="flex items-center space-x-2 mt-3">
@@ -1733,6 +1758,44 @@
             return msg;
         }
 
+        // Envia um e-mail com link pra redefinir a senha (não precisa mexer no Supabase manualmente)
+        async function esqueciSenha() {
+            const email = document.getElementById('login-email').value.trim() || prompt('Digite o e-mail da sua conta:');
+            if (!email) return;
+            const linkVolta = window.location.origin + window.location.pathname;
+            const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: linkVolta });
+            if (error) { alert('Não foi possível enviar o e-mail: ' + error.message); return; }
+            alert('Se esse e-mail tiver uma conta, um link de redefinição foi enviado. Confira sua caixa de entrada (e o spam) e clique no link pra criar uma senha nova.');
+        }
+
+        // Quando a pessoa clica no link do e-mail, o Supabase dispara o evento PASSWORD_RECOVERY —
+        // aí mostramos a telinha de definir a senha nova.
+        sb.auth.onAuthStateChange((event) => {
+            if (event === 'PASSWORD_RECOVERY') {
+                document.getElementById('auth-screen').classList.add('hidden');
+                document.getElementById('app-shell').classList.add('hidden');
+                document.getElementById('reset-senha-screen').classList.remove('hidden');
+                document.getElementById('reset-senha-screen').classList.add('flex');
+            }
+        });
+
+        async function confirmarNovaSenha() {
+            const novaSenha = document.getElementById('reset-nova-senha').value;
+            const errEl = document.getElementById('reset-senha-error');
+            errEl.classList.add('hidden');
+            if (!novaSenha || novaSenha.length < 6) { errEl.innerText = 'A senha precisa ter pelo menos 6 caracteres.'; errEl.classList.remove('hidden'); return; }
+
+            const { error } = await sb.auth.updateUser({ password: novaSenha });
+            if (error) { errEl.innerText = traduzErroAuth(error.message); errEl.classList.remove('hidden'); return; }
+
+            alert('Senha atualizada com sucesso! Faça login normalmente com a senha nova.');
+            document.getElementById('reset-senha-screen').classList.add('hidden');
+            document.getElementById('reset-senha-screen').classList.remove('flex');
+            await sb.auth.signOut();
+            document.getElementById('auth-screen').classList.remove('hidden');
+            window.location.href = window.location.origin + window.location.pathname;
+        }
+
         async function onAuthenticated(user) {
             currentUser = user;
             let { data: profile } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
@@ -2224,6 +2287,30 @@
             renderDashboard();
         }
 
+        // Envia uma foto direto do computador/celular pro armazenamento do Supabase (sem precisar de link externo)
+        async function uploadImagemProduto(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const statusEl = document.getElementById('prod-img-upload-status');
+            statusEl.innerText = 'Enviando foto...';
+            statusEl.className = 'text-xs text-gray-400 mt-1';
+
+            const extensao = (file.name.split('.').pop() || 'jpg').toLowerCase();
+            const nomeArquivo = `${Date.now()}-${Math.round(Math.random() * 1e6)}.${extensao}`;
+
+            const { error } = await sb.storage.from('produto-imagens').upload(nomeArquivo, file);
+            if (error) {
+                statusEl.innerText = 'Não foi possível enviar a foto — falta rodar o schema-v12-upload-imagens.sql no seu banco de dados, ou confira sua conexão.';
+                statusEl.className = 'text-xs text-red-400 mt-1';
+                return;
+            }
+
+            const { data: urlData } = sb.storage.from('produto-imagens').getPublicUrl(nomeArquivo);
+            document.getElementById('prod-img').value = urlData.publicUrl;
+            statusEl.innerText = 'Foto enviada! Clique em "Salvar Produto" pra confirmar.';
+            statusEl.className = 'text-xs text-emerald-400 mt-1';
+        }
+
         function popularSelectInsumo(selecionadoId) {
             const sel = document.getElementById('prod-insumo');
             sel.innerHTML = '<option value="">Nenhum (não desconta estoque)</option>' +
@@ -2616,6 +2703,7 @@
                     const candidatosCategoria = ['Categoria', 'Tipo', 'Grupo', 'Familia', 'Família', 'Classe'];
                     const candidatosPreco = ['Preco', 'Preço', 'Custo', 'Valor', 'ValorUnitario', 'Valor Unitário', 'PrecoUnitario', 'Preço Unitário', 'PrecoUnit', 'Unitario', 'Unitário', 'PrecoDeCusto', 'Preço de Custo', 'CustoUnitario', 'VlUnit', 'VlUnitario'];
                     const candidatosLote = ['Lote', 'QtdLote', 'Qtd Lote', 'Qtd. Lote', 'QuantidadeLote', 'Milheiro', 'QtdMinima', 'LoteQtd', 'QtdPorLote'];
+                    const candidatosImagem = ['Imagem', 'Foto', 'URL Imagem', 'URL da Imagem', 'FotoURL', 'Foto URL', 'ImagemURL', 'Link Imagem', 'Link Foto', 'Picture', 'Image'];
 
                     const categoriasNovas = new Set();
                     const novos = [];
@@ -2625,6 +2713,7 @@
                         const categoria = String(categoriaRaw || 'Importados').trim() || 'Importados';
                         const precoRaw = acharColuna(row, candidatosPreco);
                         const loteRaw = acharColuna(row, candidatosLote);
+                        const imagemRaw = acharColuna(row, candidatosImagem);
 
                         if (!nome || precoRaw === undefined || precoRaw === '') return;
 
@@ -2641,7 +2730,15 @@
 
                         const loteNum = loteRaw ? Math.max(1, parseInt(loteRaw) || 1) : 1;
                         categoriasNovas.add(categoria);
-                        novos.push({ nome: String(nome).trim(), categoria, custo_centavos: Math.round(precoNum * 100), lote_qtd: loteNum });
+                        const nomeFinal = String(nome).trim();
+                        // Se a planilha não trouxer imagem pra essa linha, mantém a foto que o produto já tinha
+                        // (evita que reimportar sem coluna de foto apague fotos já cadastradas à mão).
+                        let imgFinal = imagemRaw ? String(imagemRaw).trim() : '';
+                        if (!imgFinal) {
+                            const existente = produtos.find(p => p.nome === nomeFinal);
+                            if (existente && existente.img) imgFinal = existente.img;
+                        }
+                        novos.push({ nome: nomeFinal, categoria, custo_centavos: Math.round(precoNum * 100), lote_qtd: loteNum, img_url: imgFinal });
                     });
 
                     if (novos.length === 0) {
