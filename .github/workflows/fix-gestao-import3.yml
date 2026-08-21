@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - '.github/workflows/fix-gestao-import3.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,16 +17,12 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          import re
-
           path = Path('index.html')
           text = path.read_text(encoding='utf-8')
-
           old_sheet = "                    const sheet = workbook.Sheets[workbook.SheetNames[0]];"
           new_sheet = "                    const nomeAbaGestao = workbook.SheetNames.find(n => normalizarChave(n) === normalizarChave('IMPORTAR GESTÃO'));\n                    const sheet = workbook.Sheets[nomeAbaGestao || workbook.SheetNames[0]];"
           if old_sheet in text:
               text = text.replace(old_sheet, new_sheet, 1)
-
           marker = "                    const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });"
           if "const ehPlanilhaGestaoV4" not in text:
               special = r'''                    const ehPlanilhaGestaoV4 = (() => {
@@ -34,7 +32,6 @@ jobs:
                         const temGestao = h.some(x => ['lote_base','lotebase','lote','quantidade','qtdlote'].includes(x));
                         return temNome && temCusto && temGestao;
                     })();
-
                     if (ehPlanilhaGestaoV4) {
                         const rowsGestao = XLSX.utils.sheet_to_json(sheet, { defval: '' });
                         const valorCol = (row, nomes) => {
@@ -51,7 +48,6 @@ jobs:
                             const n = Number(s);
                             return Number.isFinite(n) ? n : null;
                         };
-
                         const produtosGestao = [];
                         rowsGestao.forEach((row, idx) => {
                             const nome = String(valorCol(row, ['Nome','Produto','Descrição','Descricao']) || '').trim();
@@ -64,90 +60,35 @@ jobs:
                             const precoVenda = numBR(valorCol(row, ['Preço Venda / Unidade','Preco Venda / Unidade','Preço Venda','Preco Venda','Preço Venda / Unidade (R$)']));
                             const tipo = String(valorCol(row, ['Tipo de Impressão','Tipo de Impressao']) || '').trim();
                             if (!nome || custo === null) return;
-
                             const configuracao = String(valorCol(row, ['Variação / Configuração','Variacao / Configuracao','Configuração','Configuracao']) || '').trim();
                             const tamanho = String(valorCol(row, ['Tamanho']) || '').trim();
                             const material = String(valorCol(row, ['Material / Papel','Material/Papel','Material']) || '').trim();
                             const acabamento = String(valorCol(row, ['Acabamento']) || '').trim();
                             const prazo = String(valorCol(row, ['Prazo Produção','Prazo de Produção','Prazo Producao']) || '').trim();
                             const peso = numBR(valorCol(row, ['Peso']));
-
-                            produtosGestao.push({
-                                linha: idx + 2,
-                                nome,
-                                categoria,
-                                img_url: imagem,
-                                custo_centavos: Math.round(custo * 100),
-                                lote_qtd: lote,
-                                markup: markup === null ? null : markup,
-                                preco_venda_manual_centavos: precoVenda === null ? null : Math.round(precoVenda * 100),
-                                tipo_impressao: tipo,
-                                detalhes: [configuracao && `Configuração: ${configuracao}`, tamanho && `Tamanho: ${tamanho}`, material && `Material: ${material}`, acabamento && `Acabamento: ${acabamento}`, prazo && `Prazo: ${prazo}`, peso !== null && `Peso: ${peso}`].filter(Boolean).join(' | ')
-                            });
+                            produtosGestao.push({ linha: idx + 2, nome, categoria, img_url: imagem, custo_centavos: Math.round(custo * 100), lote_qtd: lote, markup, preco_venda_manual_centavos: precoVenda === null ? null : Math.round(precoVenda * 100), tipo_impressao: tipo, detalhes: [configuracao && `Configuração: ${configuracao}`, tamanho && `Tamanho: ${tamanho}`, material && `Material: ${material}`, acabamento && `Acabamento: ${acabamento}`, prazo && `Prazo: ${prazo}`, peso !== null && `Peso: ${peso}`].filter(Boolean).join(' | ') });
                         });
-
-                        if (!produtosGestao.length) {
-                            alert('A planilha de Gestão foi reconhecida, mas nenhuma linha válida foi encontrada.');
-                            event.target.value = '';
-                            return;
-                        }
-
-                        if (!confirm(`Planilha de Gestão reconhecida: ${produtosGestao.length} linhas serão processadas.\n\nO sistema vai respeitar nome, categoria, imagem, custo, lote, markup e preço da planilha. Continuar?`)) {
-                            event.target.value = '';
-                            return;
-                        }
-
+                        if (!produtosGestao.length) { alert('A planilha de Gestão foi reconhecida, mas nenhuma linha válida foi encontrada.'); event.target.value = ''; return; }
+                        if (!confirm(`Planilha de Gestão reconhecida: ${produtosGestao.length} linhas serão processadas. O sistema vai respeitar nome, categoria, imagem, custo, lote, markup e preço da planilha. Continuar?`)) { event.target.value = ''; return; }
                         const existentes = new Map((produtos || []).map(p => [String(p.nome || '').trim(), p]));
-                        const usadosNestaImportacao = new Set();
-                        let processados = 0, atualizados = 0, criados = 0;
-                        const erros = [];
-
+                        let processados = 0, atualizados = 0, criados = 0; const erros = [];
                         for (const item of produtosGestao) {
                             try {
                                 const existente = existentes.get(item.nome);
-                                const payload = {
-                                    nome: item.nome,
-                                    categoria: item.categoria,
-                                    custo_centavos: item.custo_centavos,
-                                    lote_qtd: item.lote_qtd,
-                                    img_url: item.img_url || (existente ? existente.img : ''),
-                                    tipo_impressao: [item.tipo_impressao, item.detalhes].filter(Boolean).join(' | '),
-                                    markup: item.markup,
-                                    preco_venda_manual_centavos: item.preco_venda_manual_centavos
-                                };
-
-                                let res;
-                                if (existente) {
-                                    res = await sb.from('produtos').update(payload).eq('id', existente.id);
-                                    if (!res.error) atualizados++;
-                                } else {
-                                    res = await sb.from('produtos').insert(payload);
-                                    if (!res.error) criados++;
-                                }
-                                if (res.error) erros.push(`${item.nome} (linha ${item.linha}): ${res.error.message}`);
-                                else { processados++; existentes.set(item.nome, { id: existente?.id || null, nome: item.nome, img: item.img_url }); }
-                            } catch (err) {
-                                erros.push(`${item.nome} (linha ${item.linha}): ${err.message || err}`);
-                            }
+                                const payload = { nome: item.nome, categoria: item.categoria, custo_centavos: item.custo_centavos, lote_qtd: item.lote_qtd, img_url: item.img_url || (existente ? existente.img : ''), tipo_impressao: [item.tipo_impressao, item.detalhes].filter(Boolean).join(' | ') };
+                                if (item.markup !== null) payload.markup = item.markup;
+                                if (item.preco_venda_manual_centavos !== null) payload.preco_venda_manual_centavos = item.preco_venda_manual_centavos;
+                                const res = existente ? await sb.from('produtos').update(payload).eq('id', existente.id) : await sb.from('produtos').insert(payload);
+                                if (res.error) erros.push(`${item.nome} (linha ${item.linha}): ${res.error.message}`); else { processados++; existente ? atualizados++ : criados++; }
+                            } catch (err) { erros.push(`${item.nome} (linha ${item.linha}): ${err.message || err}`); }
                         }
-
-                        await loadAllData();
-                        renderProdutos();
-                        renderDashboard();
-                        event.target.value = '';
-                        if (erros.length) {
-                            alert(`Importação concluída: ${processados} processados, ${criados} novos, ${atualizados} atualizados.\n\n${erros.length} linha(s) com erro.\n\n${erros.slice(0,8).join('\\n')}`);
-                        } else {
-                            alert(`Importação concluída: ${processados} linhas processadas. ${criados} novos e ${atualizados} atualizados.`);
-                        }
+                        await loadAllData(); renderProdutos(); renderDashboard(); event.target.value = '';
+                        alert(erros.length ? `Importação concluída: ${processados} processados, ${criados} novos, ${atualizados} atualizados.\n\n${erros.length} erro(s).\n${erros.slice(0,8).join('\\n')}` : `Importação concluída: ${processados} linhas processadas. ${criados} novos e ${atualizados} atualizados.`);
                         return;
                     }
-
 '''
-              if marker not in text:
-                  raise SystemExit('Marcador do importador não encontrado')
+              if marker not in text: raise SystemExit('Marcador do importador não encontrado')
               text = text.replace(marker, special + marker, 1)
-
           path.write_text(text, encoding='utf-8')
           PY
       - name: Commit patched index
@@ -155,9 +96,6 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add index.html
-          if git diff --cached --quiet; then
-            echo 'Nenhuma alteração necessária.'
-            exit 0
-          fi
+          if git diff --cached --quiet; then exit 0; fi
           git commit -m 'fix: make Gestão import accept all spreadsheet fields'
           git push
