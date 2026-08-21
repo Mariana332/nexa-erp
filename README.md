@@ -49,3 +49,5 @@ Com autenticação, RBAC, auditoria server-side, backups, arquivos, WhatsApp ofi
 Nunca coloque senhas, tokens ou chaves de API no front-end público.
 
 **Nexa ERP — gestão integrada para gráficas.**
+
+<!-- trigger: Gestão importer -->
