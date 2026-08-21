@@ -1,0 +1,82 @@
+name: Fix Gestão importer v2
+on:
+  push:
+    paths:
+      - '.github/workflows/fix-gestao-import2.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch importer
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('index.html')
+          text = path.read_text(encoding='utf-8')
+          old = "                    const sheet = workbook.Sheets[workbook.SheetNames[0]];"
+          new = """                    const nomeAbaGestao = workbook.SheetNames.find(n => normalizarChave(n) === normalizarChave('IMPORTAR GESTÃO'));\n                    const sheet = workbook.Sheets[nomeAbaGestao || workbook.SheetNames[0]];"""
+          if old in text:
+              text = text.replace(old, new, 1)
+          marker = "                    // Primeiro checa se é o formato especial de lista de preços (Card e afins)\n"
+          if "const ehPlanilhaGestao" not in text:
+              special = r'''                    const cabecalhoGestao = (linhasBrutas[0] || []).map(v => normalizarChave(v));
+                    const ehPlanilhaGestao = ['nome','categoria','configuracao','tamanho','materialpapel','tipodeimpressao','acabamento','quantidade','custo','preco','urldaimagem'].every(c => cabecalhoGestao.includes(c));
+                    if (ehPlanilhaGestao) {
+                        const rowsGestao = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                        const novos = [];
+                        const ocorrencias = new Map();
+                        rowsGestao.forEach(row => {
+                            const nomeGrupo = String(acharColuna(row, ['Nome']) || '').trim();
+                            const categoria = String(acharColuna(row, ['Categoria']) || 'Outros (Importados)').trim() || 'Outros (Importados)';
+                            const configuracao = String(acharColuna(row, ['Configuração','Configuracao']) || '').trim();
+                            const custo = parsePrecoBR(acharColuna(row, ['Custo']));
+                            const quantidade = Math.max(1, parseInt(acharColuna(row, ['Quantidade'])) || 1);
+                            const imagem = String(acharColuna(row, ['URL da Imagem']) || '').trim();
+                            const tipo = String(acharColuna(row, ['Tipo de Impressão','Tipo de Impressao']) || '').trim();
+                            if (!nomeGrupo || !configuracao || custo == null) return;
+                            let nome = `${nomeGrupo} — ${configuracao}`;
+                            const n = (ocorrencias.get(nome) || 0) + 1;
+                            ocorrencias.set(nome, n);
+                            if (n > 1) nome += ` (${n})`;
+                            novos.push({ nome, categoria, custo_centavos: Math.round(custo * 100), lote_qtd: quantidade, img_url: imagem, tipo_impressao: tipo });
+                        });
+                        if (!novos.length) { alert('A planilha de Gestão foi reconhecida, mas nenhuma linha válida foi encontrada.'); event.target.value=''; return; }
+                        if (!confirm(`Planilha de Gestão reconhecida: ${novos.length} produtos serão importados. Continuar?`)) { event.target.value=''; return; }
+                        const existentes = new Map((produtos || []).map(p => [String(p.nome || '').trim(), p]));
+                        let processados = 0, atualizados = 0, erros = [];
+                        for (let i = 0; i < novos.length; i += 40) {
+                            const bloco = novos.slice(i, i + 40);
+                            const resultados = await Promise.all(bloco.map(async item => {
+                                const ex = existentes.get(item.nome);
+                                const payload = { nome:item.nome, categoria:item.categoria, custo_centavos:item.custo_centavos, lote_qtd:item.lote_qtd, img_url:item.img_url || (ex ? ex.img : ''), tipo_impressao:item.tipo_impressao || '' };
+                                if (ex) {
+                                    const {error} = await sb.from('produtos').update(payload).eq('id', ex.id);
+                                    return error ? {ok:false,error} : {ok:true,atualizado:true};
+                                }
+                                const {error} = await sb.from('produtos').insert(payload);
+                                return error ? {ok:false,error} : {ok:true,atualizado:false};
+                            }));
+                            resultados.forEach(r => { if(r.ok){processados++; if(r.atualizado) atualizados++;} else erros.push(r); });
+                        }
+                        await loadAllData(); renderProdutos(); renderDashboard();
+                        alert(erros.length ? `Importação concluída: ${processados} processados, ${atualizados} atualizados e ${erros.length} com erro.` : `Importação concluída: ${processados} produtos processados. ${atualizados} já existiam e foram atualizados.`);
+                        event.target.value=''; return;
+                    }
+
+'''
+              if marker not in text:
+                  raise SystemExit('Marcador do importador não encontrado')
+              text = text.replace(marker, special + marker, 1)
+          path.write_text(text, encoding='utf-8')
+          PY
+      - name: Commit patched index
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html
+          git diff --cached --quiet && exit 0
+          git commit -m 'fix: publish Gestão spreadsheet importer'
+          git push
