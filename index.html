@@ -2751,20 +2751,64 @@
                     const paraCriar = [...categoriasNovas].filter(c => !categoriasExistentes.has(c)).map(nome => ({ nome }));
                     if (paraCriar.length > 0) await sb.from('categorias').insert(paraCriar);
 
-                    // Envia em lotes de 300, todos em paralelo pra ser rápido mesmo com milhares de produtos.
-                    const TAMANHO_LOTE = 300;
-                    const blocos = [];
-                    for (let i = 0; i < novos.length; i += TAMANHO_LOTE) blocos.push(novos.slice(i, i + TAMANHO_LOTE));
-                    const resultados = await Promise.all(blocos.map(pedaco => sb.from('produtos').upsert(pedaco, { onConflict: 'nome' })));
-                    let importados = 0;
-                    resultados.forEach((r, idx) => { if (!r.error) importados += blocos[idx].length; });
-                    const erroImport = resultados.find(r => r.error);
-                    if (erroImport) alertaErro(`importar os produtos (${importados} de ${novos.length} salvos)`, erroImport.error);
+                    // Importação segura: não usa ON CONFLICT/upsert em lote.
+          // Cada produto é tratado por ID (se já existe) ou INSERT (se é novo),
+          // evitando o conflito do PostgreSQL quando uma mesma chave aparece
+          // duas vezes dentro de uma única instrução de upsert.
+          const existentesPorNome = new Map((produtos || []).map(p => [String(p.nome || '').trim(), p]));
+          const unicosPorNome = new Map();
+          novos.forEach(p => {
+              const chave = String(p.nome || '').trim();
+              if (chave && !unicosPorNome.has(chave)) unicosPorNome.set(chave, { ...p, nome: chave });
+          });
+          const listaImportacao = [...unicosPorNome.values()];
 
-                    await loadAllData();
-                    renderProdutos();
-                    renderDashboard();
-                    alert(`${importados} produto(s) importado(s) com sucesso!`);
+          let importados = 0;
+          let atualizados = 0;
+          const erros = [];
+          const TAMANHO_LOTE = 40;
+
+          for (let i = 0; i < listaImportacao.length; i += TAMANHO_LOTE) {
+              const bloco = listaImportacao.slice(i, i + TAMANHO_LOTE);
+              const resultados = await Promise.all(bloco.map(async item => {
+                  const existente = existentesPorNome.get(item.nome);
+                  const payload = {
+                      nome: item.nome,
+                      categoria: item.categoria,
+                      custo_centavos: item.custo_centavos,
+                      lote_qtd: item.lote_qtd,
+                      img_url: item.img_url || (existente ? existente.img : '')
+                  };
+
+                  if (existente) {
+                      const { error } = await sb.from('produtos').update(payload).eq('id', existente.id);
+                      return error ? { ok: false, nome: item.nome, error } : { ok: true, atualizado: true };
+                  }
+
+                  const { data, error } = await sb.from('produtos').insert(payload).select('id, nome').single();
+                  return error ? { ok: false, nome: item.nome, error } : { ok: true, atualizado: false, data };
+              }));
+
+              resultados.forEach(r => {
+                  if (r.ok) {
+                      importados++;
+                      if (r.atualizado) atualizados++;
+                  } else {
+                      erros.push(r);
+                  }
+              });
+          }
+
+          await loadAllData();
+          renderProdutos();
+          renderDashboard();
+
+          if (erros.length > 0) {
+              const amostra = erros.slice(0, 8).map(e => `${e.nome}: ${e.error?.message || 'erro'}`).join('\\n');
+              alert(`Importação concluída com ${importados} produto(s) processado(s), sendo ${atualizados} atualizado(s).\\n\\n${erros.length} produto(s) não puderam ser salvos.\\n\\nPrimeiros erros:\\n${amostra}`);
+          } else {
+              alert(`${importados} produto(s) importado(s) com sucesso! ${atualizados} já existiam e foram atualizados.`);
+          }
                 } catch (err) {
                     alert('Não foi possível ler esta planilha. Verifique se o arquivo é um .xlsx, .xls ou .csv válido.');
                     console.error(err);
