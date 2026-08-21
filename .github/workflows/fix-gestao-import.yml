@@ -1,0 +1,163 @@
+name: Fix Gestão product importer
+on:
+  push:
+    paths:
+      - '.github/workflows/fix-gestao-import.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch Gestão importer
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('index.html')
+          text = path.read_text(encoding='utf-8')
+
+          old_sheet = "                    const sheet = workbook.Sheets[workbook.SheetNames[0]];"
+          new_sheet = r'''                    // Para a planilha NEXAPRINT de Gestão, sempre usa a aba correta,
+                    // mesmo que outra versão do arquivo tenha uma aba LEIA-ME primeiro.
+                    const nomeAbaGestao = workbook.SheetNames.find(n => normalizarChave(n) === normalizarChave('IMPORTAR GESTÃO'));
+                    const sheet = workbook.Sheets[nomeAbaGestao || workbook.SheetNames[0]];'''
+          if old_sheet not in text:
+              raise SystemExit('Linha de seleção da aba não encontrada')
+          text = text.replace(old_sheet, new_sheet, 1)
+
+          marker = "                    // Primeiro checa se é o formato especial de lista de preços (Card e afins)\n"
+          special = r'''                    // Formato específico da planilha NEXAPRINT_IMPORTAR_GESTAO_COMPATIVEL.xlsx.
+                    // Nessa planilha a coluna "Nome" é um agrupador/categoria comercial e se repete;
+                    // "Configuração" é o que diferencia os produtos. O importador antigo usava apenas
+                    // Nome e, por isso, colapsava centenas de linhas em poucos produtos.
+                    const cabecalhoGestao = (linhasBrutas[0] || []).map(v => normalizarChave(v));
+                    const colunasGestaoObrigatorias = ['nome','categoria','configuracao','tamanho','materialpapel','tipodeimpressao','acabamento','quantidade','custo','preco','urldaimagem'];
+                    const ehPlanilhaGestao = colunasGestaoObrigatorias.every(c => cabecalhoGestao.includes(c));
+
+                    if (ehPlanilhaGestao) {
+                        const rowsGestao = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                        const categoriasNovas = new Set();
+                        const ocorrenciasNome = new Map();
+                        const novos = [];
+
+                        rowsGestao.forEach(row => {
+                            const nomeGrupo = String(acharColuna(row, ['Nome']) || '').trim();
+                            const categoria = String(acharColuna(row, ['Categoria']) || 'Outros (Importados)').trim() || 'Outros (Importados)';
+                            const configuracao = String(acharColuna(row, ['Configuração', 'Configuracao']) || '').trim();
+                            const tamanho = String(acharColuna(row, ['Tamanho']) || '').trim();
+                            const material = String(acharColuna(row, ['Material / Papel', 'Material/Papel']) || '').trim();
+                            const tipoImpressao = String(acharColuna(row, ['Tipo de Impressão', 'Tipo de Impressao']) || '').trim();
+                            const acabamento = String(acharColuna(row, ['Acabamento']) || '').trim();
+                            const quantidadeRaw = acharColuna(row, ['Quantidade']);
+                            const custoRaw = acharColuna(row, ['Custo']);
+                            const imagemRaw = acharColuna(row, ['URL da Imagem', 'URL da Imagem']);
+
+                            const custo = parsePrecoBR(custoRaw);
+                            if (!nomeGrupo || !configuracao || custo === null || custo === undefined) return;
+
+                            // O nome exibido preserva o agrupador + configuração técnica.
+                            // Se houver duas linhas tecnicamente idênticas, mantém as duas como
+                            // produtos distintos usando um sufixo estável pela ordem da planilha.
+                            let nomeFinal = `${nomeGrupo} — ${configuracao}`;
+                            const ocorrencia = (ocorrenciasNome.get(nomeFinal) || 0) + 1;
+                            ocorrenciasNome.set(nomeFinal, ocorrencia);
+                            if (ocorrencia > 1) nomeFinal = `${nomeFinal} (${ocorrencia})`;
+
+                            const loteQtd = Math.max(1, parseInt(quantidadeRaw) || 1);
+                            const img = imagemRaw ? String(imagemRaw).trim() : '';
+                            categoriasNovas.add(categoria);
+
+                            novos.push({
+                                nome: nomeFinal,
+                                categoria,
+                                custo_centavos: Math.round(custo * 100),
+                                lote_qtd: loteQtd,
+                                img_url: img,
+                                tipo_impressao: tipoImpressao
+                            });
+                        });
+
+                        if (novos.length === 0) {
+                            alert('A aba IMPORTAR GESTÃO foi reconhecida, mas nenhuma linha válida foi encontrada.');
+                            event.target.value = '';
+                            return;
+                        }
+
+                        if (!confirm(`Planilha de Gestão reconhecida: ${novos.length} produtos serão processados. A planilha tem ${rowsGestao.length} linhas de produto. Continuar?`)) {
+                            event.target.value = '';
+                            return;
+                        }
+
+                        const categoriasExistentes = new Set(categorias.map(c => c.nome));
+                        const paraCriar = [...categoriasNovas].filter(c => !categoriasExistentes.has(c)).map(nome => ({ nome }));
+                        if (paraCriar.length > 0) await sb.from('categorias').insert(paraCriar);
+
+                        const existentesPorNome = new Map((produtos || []).map(p => [String(p.nome || '').trim(), p]));
+                        let importados = 0;
+                        let atualizados = 0;
+                        const erros = [];
+                        const TAMANHO_LOTE = 40;
+
+                        for (let i = 0; i < novos.length; i += TAMANHO_LOTE) {
+                            const bloco = novos.slice(i, i + TAMANHO_LOTE);
+                            const resultados = await Promise.all(bloco.map(async item => {
+                                const existente = existentesPorNome.get(item.nome);
+                                const payload = {
+                                    nome: item.nome,
+                                    categoria: item.categoria,
+                                    custo_centavos: item.custo_centavos,
+                                    lote_qtd: item.lote_qtd,
+                                    img_url: item.img_url || (existente ? existente.img : ''),
+                                    tipo_impressao: item.tipo_impressao || ''
+                                };
+
+                                if (existente) {
+                                    const { error } = await sb.from('produtos').update(payload).eq('id', existente.id);
+                                    return error ? { ok: false, nome: item.nome, error } : { ok: true, atualizado: true };
+                                }
+
+                                const { data, error } = await sb.from('produtos').insert(payload).select('id, nome').single();
+                                return error ? { ok: false, nome: item.nome, error } : { ok: true, atualizado: false, data };
+                            }));
+
+                            resultados.forEach(r => {
+                                if (r.ok) {
+                                    importados++;
+                                    if (r.atualizado) atualizados++;
+                                } else {
+                                    erros.push(r);
+                                }
+                            });
+                        }
+
+                        await loadAllData();
+                        renderProdutos();
+                        renderDashboard();
+
+                        if (erros.length > 0) {
+                            const amostra = erros.slice(0, 8).map(e => `${e.nome}: ${e.error?.message || 'erro'}`).join('\\n');
+                            alert(`Importação da Gestão concluída: ${importados} processado(s), ${atualizados} atualizado(s) e ${erros.length} com erro.\\n\\nPrimeiros erros:\\n${amostra}`);
+                        } else {
+                            alert(`Importação da Gestão concluída com ${importados} produto(s)! ${atualizados} já existiam e foram atualizados.`);
+                        }
+
+                        event.target.value = '';
+                        return;
+                    }
+
+'''
+          if marker not in text:
+              raise SystemExit('Marcador do importador não encontrado')
+          text = text.replace(marker, special + marker, 1)
+
+          path.write_text(text, encoding='utf-8')
+          PY
+      - name: Commit patch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html
+          git diff --cached --quiet && exit 0
+          git commit -m 'fix: recognize Gestão spreadsheet format'
+          git push
