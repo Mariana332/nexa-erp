@@ -1,4 +1,4 @@
-name: Fix Gestão importer v3
+name: Fix Gestão importer v4
 on:
   push:
     paths:
@@ -26,8 +26,8 @@ jobs:
               text = text.replace(old_sheet, new_sheet, 1)
 
           marker = "                    const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });"
-          if "const ehPlanilhaGestaoV3" not in text:
-              special = r'''                    const ehPlanilhaGestaoV3 = (() => {
+          if "const ehPlanilhaGestaoV4" not in text:
+              special = r'''                    const ehPlanilhaGestaoV4 = (() => {
                         const h = (linhasBrutas[0] || []).map(v => normalizarChave(String(v || '')));
                         const temNome = h.some(x => ['nome','produto','descricao','descrição'].includes(x));
                         const temCusto = h.some(x => ['custo_base','custobase','custo','preco','preçovenda','preçovendaunidade','precovendaunidade'].includes(x));
@@ -35,7 +35,7 @@ jobs:
                         return temNome && temCusto && temGestao;
                     })();
 
-                    if (ehPlanilhaGestaoV3) {
+                    if (ehPlanilhaGestaoV4) {
                         const rowsGestao = XLSX.utils.sheet_to_json(sheet, { defval: '' });
                         const valorCol = (row, nomes) => {
                             const alvo = nomes.map(n => normalizarChave(n));
@@ -92,7 +92,7 @@ jobs:
                             return;
                         }
 
-                        if (!confirm(`Planilha de Gestão reconhecida: ${produtosGestao.length} linhas serão processadas.\n\nO sistema vai respeitar nome, categoria, imagem, custo, lote, markup e preço da planilha. Linhas diferentes não serão eliminadas apenas por terem o mesmo nome. Continuar?`)) {
+                        if (!confirm(`Planilha de Gestão reconhecida: ${produtosGestao.length} linhas serão processadas.\n\nO sistema vai respeitar nome, categoria, imagem, custo, lote, markup e preço da planilha. Continuar?`)) {
                             event.target.value = '';
                             return;
                         }
@@ -102,47 +102,32 @@ jobs:
                         let processados = 0, atualizados = 0, criados = 0;
                         const erros = [];
 
-                        for (let i = 0; i < produtosGestao.length; i += 25) {
-                            const bloco = produtosGestao.slice(i, i + 25);
-                            for (const item of bloco) {
-                                try {
-                                    let nomeBanco = item.nome;
-                                    const mesmaChave = usadosNestaImportacao.has(nomeBanco) || existentes.has(nomeBanco);
-                                    if (mesmaChave) {
-                                        const sufixo = [item.lote_qtd ? `Lote ${item.lote_qtd}` : '', item.detalhes || ''].filter(Boolean).join(' — ');
-                                        let candidato = sufixo ? `${item.nome} — ${sufixo}` : `${item.nome} — linha ${item.linha}`;
-                                        let n = 2;
-                                        while (existentes.has(candidato) || usadosNestaImportacao.has(candidato)) {
-                                            candidato = `${item.nome} — ${sufixo || 'variação'} ${n++}`;
-                                        }
-                                        nomeBanco = candidato;
-                                    }
+                        for (const item of produtosGestao) {
+                            try {
+                                const existente = existentes.get(item.nome);
+                                const payload = {
+                                    nome: item.nome,
+                                    categoria: item.categoria,
+                                    custo_centavos: item.custo_centavos,
+                                    lote_qtd: item.lote_qtd,
+                                    img_url: item.img_url || (existente ? existente.img : ''),
+                                    tipo_impressao: [item.tipo_impressao, item.detalhes].filter(Boolean).join(' | '),
+                                    markup: item.markup,
+                                    preco_venda_manual_centavos: item.preco_venda_manual_centavos
+                                };
 
-                                    const payload = {
-                                        nome: nomeBanco,
-                                        categoria: item.categoria,
-                                        custo_centavos: item.custo_centavos,
-                                        lote_qtd: item.lote_qtd,
-                                        img_url: item.img_url || '',
-                                        tipo_impressao: [item.tipo_impressao, item.detalhes].filter(Boolean).join(' | ')
-                                    };
-                                    if (item.markup !== null) payload.markup = item.markup;
-                                    if (item.preco_venda_manual_centavos !== null) payload.preco_venda_manual_centavos = item.preco_venda_manual_centavos;
-
-                                    const existente = existentes.get(nomeBanco);
-                                    let res;
-                                    if (existente) {
-                                        res = await sb.from('produtos').update(payload).eq('id', existente.id);
-                                        if (!res.error) atualizados++;
-                                    } else {
-                                        res = await sb.from('produtos').insert(payload);
-                                        if (!res.error) criados++;
-                                    }
-                                    if (res.error) erros.push(`${item.nome} (linha ${item.linha}): ${res.error.message}`);
-                                    else { processados++; usadosNestaImportacao.add(nomeBanco); existentes.set(nomeBanco, { id: existente?.id || null, nome: nomeBanco }); }
-                                } catch (err) {
-                                    erros.push(`${item.nome} (linha ${item.linha}): ${err.message || err}`);
+                                let res;
+                                if (existente) {
+                                    res = await sb.from('produtos').update(payload).eq('id', existente.id);
+                                    if (!res.error) atualizados++;
+                                } else {
+                                    res = await sb.from('produtos').insert(payload);
+                                    if (!res.error) criados++;
                                 }
+                                if (res.error) erros.push(`${item.nome} (linha ${item.linha}): ${res.error.message}`);
+                                else { processados++; existentes.set(item.nome, { id: existente?.id || null, nome: item.nome, img: item.img_url }); }
+                            } catch (err) {
+                                erros.push(`${item.nome} (linha ${item.linha}): ${err.message || err}`);
                             }
                         }
 
@@ -174,5 +159,5 @@ jobs:
             echo 'Nenhuma alteração necessária.'
             exit 0
           fi
-          git commit -m 'fix: make Gestão import accept final spreadsheet'
+          git commit -m 'fix: make Gestão import accept all spreadsheet fields'
           git push
