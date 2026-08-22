@@ -1,0 +1,43 @@
+NEXA ERP - IMPORTADOR NEXAPRINT
+
+1. Antes de publicar o novo index.html, execute o arquivo:
+   SQL_MIGRATION_IMPORTADOR_NEXAPRINT.sql
+
+   no SQL Editor do Supabase do projeto.
+
+2. A migration adiciona os campos técnicos necessários e cria a chave
+   import_chave, removendo a unicidade antiga somente por nome.
+
+3. Depois de executar a migration, publique o index.html atualizado.
+
+4. No ERP, importe a aba IMPORTAR GESTÃO da planilha final.
+
+5. O importador preserva:
+   - produto
+   - categoria
+   - configuração
+   - tamanho
+   - material
+   - impressão
+   - acabamento
+   - prazo
+   - quantidade/lote
+   - custo
+   - markup
+   - preço de venda importado
+   - peso
+   - imagem
+
+6. Repetições literalmente iguais da mesma configuração/lote são ignoradas.
+   O mesmo produto com configuração ou quantidade/lote diferente permanece
+   como registro distinto.
+
+7. Custo, markup, preço e imagem não fazem parte da chave de identificação;
+   portanto, uma nova importação atualiza esses valores sem criar outro registro.
+
+8. A migration não apaga produtos existentes. Se houver registros antigos
+   literalmente duplicados segundo a nova chave, somente as cópias extras
+   ficam sem import_chave para evitar perda de dados.
+
+9. O arquivo index.html foi validado com `node --check` sobre seus scripts
+   inline. A conexão real com o Supabase não pode ser testada neste ambiente.

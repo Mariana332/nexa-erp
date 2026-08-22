@@ -1929,7 +1929,10 @@
         const mapProduto = r => ({
             id: r.id, nome: r.nome, categoria: r.categoria, custo: r.custo_centavos, loteQtd: r.lote_qtd,
             markup: r.markup, img: r.img_url, insumoId: r.insumo_id, consumo: r.consumo_por_unidade,
-            tipoImpressao: r.tipo_impressao, estoqueAtual: Number(r.estoque_atual || 0), estoqueMinimo: Number(r.estoque_minimo || 0),
+            tipoImpressao: r.tipo_impressao, configuracao: r.configuracao || '', tamanho: r.tamanho || '',
+            material: r.material || '', acabamento: r.acabamento || '', prazoProducao: r.prazo_producao || '',
+            peso: r.peso === null || r.peso === undefined ? null : Number(r.peso), importChave: r.import_chave || '',
+            estoqueAtual: Number(r.estoque_atual || 0), estoqueMinimo: Number(r.estoque_minimo || 0),
             maquinaId: r.maquina_id, tempoMaquinaMin: Number(r.tempo_maquina_min || 0),
             maoObraHora: r.custo_mao_obra_hora_centavos || 0, tempoMaoObraMin: Number(r.tempo_mao_obra_min || 0),
             precoManual: r.preco_venda_manual_centavos
@@ -2683,135 +2686,164 @@
                 try {
                     const data = new Uint8Array(e.target.result);
                     const workbook = XLSX.read(data, { type: 'array' });
-                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-
-                    // Primeiro checa se é o formato especial de lista de preços (Card e afins)
-                    const linhasBrutas = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-                    if (pareceListaFornecedorCard(linhasBrutas)) {
-                        await importarListaFornecedorCard(linhasBrutas);
-                        event.target.value = '';
-                        return;
-                    }
-
+                    const nomeAbaGestao = workbook.SheetNames.find(n => normalizarChave(n) === normalizarChave('IMPORTAR GESTÃO'));
+                    const sheet = workbook.Sheets[nomeAbaGestao || workbook.SheetNames[0]];
                     const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
 
-                    if (rows.length === 0) { alert('A planilha está vazia ou não tem uma linha de cabeçalho com os títulos das colunas.'); return; }
-
-                    const colunasDetectadas = Object.keys(rows[0]);
-
-                    const candidatosNome = ['Nome', 'Produto', 'Descricao', 'Descrição', 'Item', 'Material', 'ProdutoDescricao', 'NomeDoProduto', 'Discriminacao', 'Discriminação'];
-                    const candidatosCategoria = ['Categoria', 'Tipo', 'Grupo', 'Familia', 'Família', 'Classe'];
-                    const candidatosPreco = ['Preco', 'Preço', 'Custo', 'Valor', 'ValorUnitario', 'Valor Unitário', 'PrecoUnitario', 'Preço Unitário', 'PrecoUnit', 'Unitario', 'Unitário', 'PrecoDeCusto', 'Preço de Custo', 'CustoUnitario', 'VlUnit', 'VlUnitario'];
-                    const candidatosLote = ['Lote', 'QtdLote', 'Qtd Lote', 'Qtd. Lote', 'QuantidadeLote', 'Milheiro', 'QtdMinima', 'LoteQtd', 'QtdPorLote'];
-                    const candidatosImagem = ['Imagem', 'Foto', 'URL Imagem', 'URL da Imagem', 'FotoURL', 'Foto URL', 'ImagemURL', 'Link Imagem', 'Link Foto', 'Picture', 'Image'];
-
-                    const categoriasNovas = new Set();
-                    const novos = [];
-                    rows.forEach(row => {
-                        const nome = acharColuna(row, candidatosNome);
-                        const categoriaRaw = acharColuna(row, candidatosCategoria);
-                        const categoria = String(categoriaRaw || 'Importados').trim() || 'Importados';
-                        const precoRaw = acharColuna(row, candidatosPreco);
-                        const loteRaw = acharColuna(row, candidatosLote);
-                        const imagemRaw = acharColuna(row, candidatosImagem);
-
-                        if (!nome || precoRaw === undefined || precoRaw === '') return;
-
-                        // Aceita "R$ 1.234,56", "1234.56", "1.234,56", "1234,56" etc.
-                        let precoStr = String(precoRaw).replace(/[^\d,.-]/g, '');
-                        if (precoStr.includes(',') && precoStr.includes('.')) {
-                            // Se tem os dois, assume formato brasileiro: ponto = milhar, vírgula = decimal
-                            precoStr = precoStr.replace(/\./g, '').replace(',', '.');
-                        } else if (precoStr.includes(',')) {
-                            precoStr = precoStr.replace(',', '.');
-                        }
-                        const precoNum = typeof precoRaw === 'number' ? precoRaw : parseFloat(precoStr);
-                        if (isNaN(precoNum)) return;
-
-                        const loteNum = loteRaw ? Math.max(1, parseInt(loteRaw) || 1) : 1;
-                        categoriasNovas.add(categoria);
-                        const nomeFinal = String(nome).trim();
-                        // Se a planilha não trouxer imagem pra essa linha, mantém a foto que o produto já tinha
-                        // (evita que reimportar sem coluna de foto apague fotos já cadastradas à mão).
-                        let imgFinal = imagemRaw ? String(imagemRaw).trim() : '';
-                        if (!imgFinal) {
-                            const existente = produtos.find(p => p.nome === nomeFinal);
-                            if (existente && existente.img) imgFinal = existente.img;
-                        }
-                        novos.push({ nome: nomeFinal, categoria, custo_centavos: Math.round(precoNum * 100), lote_qtd: loteNum, img_url: imgFinal });
-                    });
-
-                    if (novos.length === 0) {
-                        alert(`Nenhuma linha válida encontrada.\n\nColunas detectadas na sua planilha: ${colunasDetectadas.join(', ')}\n\nO sistema procura por uma coluna de nome do produto (ex: Nome, Produto, Descrição) e uma de preço (ex: Preço, Custo, Valor). Renomeie o cabeçalho da planilha para um desses nomes e tente de novo.`);
+                    if (rows.length === 0) {
+                        alert('A planilha está vazia ou não possui cabeçalho.');
                         return;
                     }
 
-                    // Garante que as categorias vindas da planilha existam na lista de categorias
+                    const colunasDetectadas = Object.keys(rows[0]);
+                    const achar = (row, candidatos) => {
+                        const alvo = candidatos.map(n => normalizarChave(n));
+                        const chave = Object.keys(row).find(k => alvo.includes(normalizarChave(k)));
+                        return chave === undefined ? '' : row[chave];
+                    };
+                    const numBR = value => {
+                        if (value === null || value === undefined || value === '') return null;
+                        if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+                        let s = String(value).trim().replace(/R\$/gi, '').replace(/%/g, '').replace(/\s/g, '');
+                        if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+                        else if (s.includes(',')) s = s.replace(',', '.');
+                        const n = Number(s);
+                        return Number.isFinite(n) ? n : null;
+                    };
+                    const texto = value => String(value ?? '').trim();
+                    const chaveImportacao = item => [
+                        item.nome, item.categoria, item.configuracao, item.tamanho, item.material,
+                        item.tipo_impressao, item.acabamento, item.prazo_producao, String(item.lote_qtd || 1)
+                    ].map(v => texto(v).toLowerCase().replace(/\s+/g, ' ')).join('\x1f');
+
+                    const registros = [];
+                    const vistos = new Set();
+                    let linhasValidas = 0;
+                    let duplicadasExatas = 0;
+
+                    rows.forEach((row, idx) => {
+                        const nome = texto(achar(row, ['Nome', 'Produto', 'Descrição', 'Descricao', 'Item', 'Material', 'ProdutoDescricao', 'NomeDoProduto']));
+                        const categoria = texto(achar(row, ['Categoria NEXAPRINT', 'Categoria', 'Tipo', 'Grupo', 'Familia', 'Família'])) || 'Importados';
+                        const configuracao = texto(achar(row, ['Variação / Configuração', 'Variacao / Configuracao', 'Configuração', 'Configuracao', 'Variação', 'Variacao']));
+                        const tamanho = texto(achar(row, ['Tamanho']));
+                        const material = texto(achar(row, ['Material / Papel', 'Material/Papel', 'Material', 'Papel']));
+                        const tipoImpressao = texto(achar(row, ['Tipo de Impressão', 'Tipo de Impressao', 'Impressão', 'Impressao']));
+                        const acabamento = texto(achar(row, ['Acabamento']));
+                        const prazoProducao = texto(achar(row, ['Prazo Produção', 'Prazo de Produção', 'Prazo Producao', 'Prazo']));
+                        const peso = numBR(achar(row, ['Peso']));
+                        const custo = numBR(achar(row, ['Custo_Base', 'Custo Base', 'Custo Atual Card (R$)', 'Custo Atual Card', 'Preço Custo', 'Preco Custo', 'Custo']));
+                        const lote = Math.max(1, Math.trunc(numBR(achar(row, ['Lote_Base', 'Lote Base', 'Qtd. do Lote', 'Qtd Lote', 'Quantidade', 'Quantidade do Lote', 'Lote', 'Qtd'])) || 1));
+                        const markup = numBR(achar(row, ['Markup (%)', 'Markup', 'Markup %']));
+                        const precoVenda = numBR(achar(row, ['Preço Venda / Unidade', 'Preco Venda / Unidade', 'Preço Venda / Unidade (R$)', 'Preco Venda / Unidade (R$)', 'Preço Venda Sugerido (R$)', 'Preco Venda Sugerido (R$)', 'Preço Venda', 'Preco Venda']));
+                        const imagem = texto(achar(row, ['URL da Imagem', 'URL Imagem', 'Imagem', 'Imagem URL', 'Foto', 'Foto URL', 'Link Imagem']));
+
+                        if (!nome || custo === null) return;
+                        linhasValidas++;
+
+                        const item = {
+                            linha: idx + 2,
+                            nome, categoria, configuracao, tamanho, material, tipo_impressao: tipoImpressao,
+                            acabamento, prazo_producao: prazoProducao, peso, lote_qtd: lote,
+                            custo_centavos: Math.round(custo * 100), markup,
+                            preco_venda_manual_centavos: precoVenda === null ? null : Math.round(precoVenda * 100),
+                            img_url: imagem
+                        };
+                        item.import_chave = chaveImportacao(item);
+
+                        if (vistos.has(item.import_chave)) {
+                            // Só elimina a repetição literalmente equivalente à mesma configuração/lote.
+                            duplicadasExatas++;
+                            return;
+                        }
+                        vistos.add(item.import_chave);
+                        registros.push(item);
+                    });
+
+                    if (!registros.length) {
+                        alert(`Nenhuma linha válida encontrada.\n\nColunas detectadas:\n${colunasDetectadas.join(', ')}`);
+                        return;
+                    }
+
+                    if (!confirm(`Planilha ${nomeAbaGestao ? 'IMPORTAR GESTÃO' : 'principal'} reconhecida.\n\nLinhas válidas: ${linhasValidas}\nRegistros únicos por configuração/lote: ${registros.length}\nRepetições literalmente iguais ignoradas: ${duplicadasExatas}\n\nO sistema vai preservar custo, lote, markup, preço, imagem e configuração. Continuar?`)) return;
+
+                    const categoriasNovas = [...new Set(registros.map(r => r.categoria))];
                     const categoriasExistentes = new Set(categorias.map(c => c.nome));
-                    const paraCriar = [...categoriasNovas].filter(c => !categoriasExistentes.has(c)).map(nome => ({ nome }));
-                    if (paraCriar.length > 0) await sb.from('categorias').insert(paraCriar);
+                    const paraCriar = categoriasNovas.filter(c => !categoriasExistentes.has(c)).map(nome => ({ nome }));
+                    if (paraCriar.length) {
+                        const { error } = await sb.from('categorias').insert(paraCriar);
+                        if (error) console.warn('Não foi possível criar algumas categorias:', error);
+                    }
 
-                    // Importação segura: não usa ON CONFLICT/upsert em lote.
-          // Cada produto é tratado por ID (se já existe) ou INSERT (se é novo),
-          // evitando o conflito do PostgreSQL quando uma mesma chave aparece
-          // duas vezes dentro de uma única instrução de upsert.
-          const existentesPorNome = new Map((produtos || []).map(p => [String(p.nome || '').trim(), p]));
-          const unicosPorNome = new Map();
-          novos.forEach(p => {
-              const chave = String(p.nome || '').trim();
-              if (chave && !unicosPorNome.has(chave)) unicosPorNome.set(chave, { ...p, nome: chave });
-          });
-          const listaImportacao = [...unicosPorNome.values()];
+                    // A chave é composta pelos campos que definem a configuração comercial e o lote.
+                    // Custo, markup, preço e imagem ficam fora da chave para poderem ser atualizados.
+                    const processados = { criados: 0, atualizados: 0, erros: [] };
+                    const TAMANHO_LOTE = 40;
 
-          let importados = 0;
-          let atualizados = 0;
-          const erros = [];
-          const TAMANHO_LOTE = 40;
+                    // Primeiro tenta atualizar/criar por chave estável. Isso evita o conflito de upsert
+                    // quando a mesma chave aparece duas vezes dentro da mesma instrução.
+                    for (let i = 0; i < registros.length; i += TAMANHO_LOTE) {
+                        const bloco = registros.slice(i, i + TAMANHO_LOTE);
+                        for (const item of bloco) {
+                            try {
+                                const payload = {
+                                    nome: item.nome,
+                                    categoria: item.categoria,
+                                    configuracao: item.configuracao || null,
+                                    tamanho: item.tamanho || null,
+                                    material: item.material || null,
+                                    tipo_impressao: item.tipo_impressao || null,
+                                    acabamento: item.acabamento || null,
+                                    prazo_producao: item.prazo_producao || null,
+                                    peso: item.peso,
+                                    custo_centavos: item.custo_centavos,
+                                    lote_qtd: item.lote_qtd,
+                                    markup: item.markup,
+                                    preco_venda_manual_centavos: item.preco_venda_manual_centavos,
+                                    import_chave: item.import_chave
+                                };
 
-          for (let i = 0; i < listaImportacao.length; i += TAMANHO_LOTE) {
-              const bloco = listaImportacao.slice(i, i + TAMANHO_LOTE);
-              const resultados = await Promise.all(bloco.map(async item => {
-                  const existente = existentesPorNome.get(item.nome);
-                  const payload = {
-                      nome: item.nome,
-                      categoria: item.categoria,
-                      custo_centavos: item.custo_centavos,
-                      lote_qtd: item.lote_qtd,
-                      img_url: item.img_url || (existente ? existente.img : '')
-                  };
+                                if (item.img_url) payload.img_url = item.img_url;
+                                else {
+                                    const existente = produtos.find(p => p.importChave === item.import_chave);
+                                    if (existente && existente.img) payload.img_url = existente.img;
+                                }
 
-                  if (existente) {
-                      const { error } = await sb.from('produtos').update(payload).eq('id', existente.id);
-                      return error ? { ok: false, nome: item.nome, error } : { ok: true, atualizado: true };
-                  }
+                                const { data, error } = await sb.from('produtos')
+                                    .upsert(payload, { onConflict: 'import_chave' })
+                                    .select('id')
+                                    .single();
 
-                  const { data, error } = await sb.from('produtos').insert(payload).select('id, nome').single();
-                  return error ? { ok: false, nome: item.nome, error } : { ok: true, atualizado: false, data };
-              }));
+                                if (error) {
+                                    processados.erros.push(`linha ${item.linha} — ${item.nome}: ${error.message}`);
+                                } else {
+                                    // Descobre se já existia pela chave carregada antes da importação.
+                                    const existia = produtos.some(p => p.importChave === item.import_chave);
+                                    if (existia) processados.atualizados++; else processados.criados++;
+                                }
+                            } catch (err) {
+                                processados.erros.push(`linha ${item.linha} — ${item.nome}: ${err.message || err}`);
+                            }
+                        }
+                    }
 
-              resultados.forEach(r => {
-                  if (r.ok) {
-                      importados++;
-                      if (r.atualizado) atualizados++;
-                  } else {
-                      erros.push(r);
-                  }
-              });
-          }
+                    await loadAllData();
+                    renderProdutos();
+                    renderDashboard();
 
-          await loadAllData();
-          renderProdutos();
-          renderDashboard();
-
-          if (erros.length > 0) {
-              const amostra = erros.slice(0, 8).map(e => `${e.nome}: ${e.error?.message || 'erro'}`).join('\\n');
-              alert(`Importação concluída com ${importados} produto(s) processado(s), sendo ${atualizados} atualizado(s).\\n\\n${erros.length} produto(s) não puderam ser salvos.\\n\\nPrimeiros erros:\\n${amostra}`);
-          } else {
-              alert(`${importados} produto(s) importado(s) com sucesso! ${atualizados} já existiam e foram atualizados.`);
-          }
+                    const resumo = [
+                        `Linhas lidas: ${rows.length}`,
+                        `Linhas válidas: ${linhasValidas}`,
+                        `Registros processados: ${registros.length}`,
+                        `Novos: ${processados.criados}`,
+                        `Atualizados: ${processados.atualizados}`,
+                        `Repetições literalmente iguais ignoradas: ${duplicadasExatas}`,
+                        `Erros: ${processados.erros.length}`
+                    ].join('\n');
+                    const erros = processados.erros.length ? `\n\nPrimeiros erros:\n${processados.erros.slice(0, 10).join('\n')}` : '';
+                    alert(`Importação concluída.\n\n${resumo}${erros}`);
                 } catch (err) {
-                    alert('Não foi possível ler esta planilha. Verifique se o arquivo é um .xlsx, .xls ou .csv válido.');
                     console.error(err);
+                    alert(`Não foi possível ler/importar esta planilha.\n\n${err.message || err}`);
                 } finally {
                     event.target.value = '';
                 }
