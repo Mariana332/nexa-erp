@@ -1,0 +1,50 @@
+name: Corrigir fechamento do modal de orcamento
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fechar modal da maquina antes do modal de orcamento
+        shell: python
+        run: |
+          from pathlib import Path
+
+          path = Path('index.html')
+          text = path.read_text(encoding='utf-8')
+
+          marker = '    <div id="modal-print" class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center hidden p-4">'
+          replacement = '    </div>\n\n' + marker
+
+          count = text.count(marker)
+          if count != 1:
+              raise SystemExit(f'Modal-print encontrado {count} vezes; nenhuma alteracao feita.')
+
+          text = text.replace(marker, replacement, 1)
+          path.write_text(text, encoding='utf-8')
+          print('Fechamento do modal-maquina corrigido.')
+
+      - name: Commitar correcao
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git diff --cached --quiet && echo "Nada para commitar" && exit 0
+          git commit -m "Corrige fechamento dos modais"
+          git push
+
+      - name: Remover workflow temporario
+        if: success()
+        run: |
+          git rm .github/workflows/fix-modal-parent.yml
+          git commit -m "Remove workflow temporario de correcao dos modais"
+          git push
