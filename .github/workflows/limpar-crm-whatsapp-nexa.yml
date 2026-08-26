@@ -1,0 +1,125 @@
+name: Limpar CRM e WhatsApp do Nexa ERP
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Remover CRM e central de WhatsApp
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+
+          index = Path('index.html')
+          text = index.read_text(encoding='utf-8')
+
+          if '<!-- NEXA-CRM-REMOVIDO -->' in text:
+              print('Limpeza já aplicada.')
+              raise SystemExit(0)
+
+          def remove_block(pattern, label):
+              nonlocal_text[0], count = re.subn(pattern, '', nonlocal_text[0], flags=re.S)
+              if count == 0:
+                  print(f'AVISO: bloco não encontrado: {label}')
+              else:
+                  print(f'Removido: {label} ({count})')
+
+          nonlocal_text = [text]
+
+          remove_block(r'\s*<button onclick="switchTab\(\'crm\'\)"[^>]*data-tab="crm">.*?</button>', 'botão CRM da navegação')
+          remove_block(r'\s*<button onclick="switchTab\(\'crm\'\)"[^>]*>.*?</button>', 'atalho CRM do dashboard')
+
+          # Transforma a área de CRM em uma área simples de Clientes.
+          client_section = '''
+                <!-- NEXA-CRM-REMOVIDO -->
+                <section id="tab-clientes" class="tab-content hidden space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Clientes</h2>
+                            <p class="text-sm text-gray-400">Cadastro e histórico dos clientes usados nos orçamentos e pedidos.</p>
+                        </div>
+                        <button onclick="openClientModal()" class="bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold px-4 py-2.5 rounded-xl text-sm shadow-lg shadow-nexa-500/20 flex items-center justify-center space-x-2 transition-all">
+                            <i class="fa-solid fa-user-plus"></i>
+                            <span>Novo Cliente</span>
+                        </button>
+                    </div>
+                    <div class="bg-dark-800 border border-dark-600 p-4 rounded-2xl">
+                        <div class="relative w-full sm:w-80">
+                            <i class="fa-solid fa-search absolute left-3 top-3 text-gray-500 text-sm"></i>
+                            <input type="text" id="search-cliente" onkeyup="filterClientes()" placeholder="Buscar cliente por nome ou telefone..." class="w-full bg-dark-700 border border-dark-600 rounded-xl pl-9 pr-4 py-2 text-sm text-white focus:outline-none focus:border-nexa-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="crm-clients-grid"></div>
+                </section>
+          '''
+          nonlocal_text[0], count = re.subn(r'\s*<section id="tab-crm".*?</section>\s*', client_section, nonlocal_text[0], count=1, flags=re.S)
+          if count == 0:
+              print('AVISO: seção CRM não encontrada')
+
+          # Remove configuração de WhatsApp/Instagram da tela de Configurações.
+          remove_block(r'\s*<div class="bg-dark-800 border border-dark-600 rounded-2xl p-6 shadow-xl space-y-3">\s*<h3[^>]*>.*?WhatsApp & Redes Sociais.*?</div>\s*', 'card de WhatsApp das configurações')
+
+          # Remove o modal de configuração do WhatsApp central.
+          remove_block(r'\s*<!-- MODAL: CONFIGURAR WHATSAPP CENTRAL DA EMPRESA -->.*?<div id="modal-print"', 'modal de configuração do WhatsApp',)
+          nonlocal_text[0] = nonlocal_text[0].replace('<div id="modal-print"', '<div id="modal-print"', 1)
+
+          # Remove o texto de WhatsApp da descrição de orçamentos e do compartilhamento.
+          nonlocal_text[0] = nonlocal_text[0].replace('Gere orçamentos aplicando sua margem sobre o preço do fornecedor, adicione descontos e envie direto por WhatsApp ou PDF.', 'Gere orçamentos aplicando sua margem sobre o preço do fornecedor, adicione descontos e gere o PDF da proposta.')
+          nonlocal_text[0] = nonlocal_text[0].replace("alert('Link copiado! Cole no WhatsApp ou envie pro cliente:\\n\\n' + link);", "alert('Link copiado! Compartilhe este link com o cliente:\\n\\n' + link);")
+
+          # Remove o contato WhatsApp/Instagram do PDF e suas atribuições.
+          nonlocal_text[0] = re.sub(r'\s*<p class="text-xs text-gray-500" id="print-empresa-zap-insta">.*?</p>', '', nonlocal_text[0], flags=re.S)
+          nonlocal_text[0] = re.sub(r'\s*document\.getElementById\(\'print-empresa-zap-insta\'\)\.innerText = `WhatsApp: \$\{empresaZap\} \| \$\{empresaInsta\}`;', '', nonlocal_text[0])
+
+          # Remove variáveis e carregamento de configuração de WhatsApp/Instagram.
+          nonlocal_text[0] = nonlocal_text[0].replace('        let empresaZap = "";\n', '')
+          nonlocal_text[0] = nonlocal_text[0].replace('        let empresaInsta = "";\n', '')
+          nonlocal_text[0] = nonlocal_text[0].replace('                empresaZap = cfgRes.data.whatsapp || \'\';\n', '')
+          nonlocal_text[0] = nonlocal_text[0].replace('                empresaInsta = cfgRes.data.instagram || \'\';\n', '')
+
+          # Remove funções de configuração do WhatsApp.
+          nonlocal_text[0], count = re.subn(r'\s*function openConfigZapModal\(\) \{.*?\n\s*async function salvarConfigZap\(\) \{.*?\n\s*\}', '', nonlocal_text[0], count=1, flags=re.S)
+          print(f'Funções de WhatsApp removidas: {count}')
+
+          # Troca referências internas da antiga aba CRM pela aba Clientes.
+          nonlocal_text[0] = nonlocal_text[0].replace("switchTab('crm')", "switchTab('clientes')")
+          nonlocal_text[0] = nonlocal_text[0].replace('data-tab="crm"', 'data-tab="clientes"')
+          nonlocal_text[0] = nonlocal_text[0].replace("id=\"tab-crm\"", "id=\"tab-clientes\"")
+          nonlocal_text[0] = nonlocal_text[0].replace("crm: 'CRM & Clientes'", "clientes: 'Clientes'")
+          nonlocal_text[0] = nonlocal_text[0].replace('Cadastrar Novo Cliente (CRM)', 'Cadastrar Novo Cliente')
+          nonlocal_text[0] = nonlocal_text[0].replace('Base CRM Ativa', 'Base de Clientes')
+
+          index.write_text(nonlocal_text[0], encoding='utf-8')
+
+          # Atualiza a documentação para não anunciar CRM/WhatsApp como módulo do ERP.
+          readme = Path('README.md')
+          r = readme.read_text(encoding='utf-8')
+          r = r.replace('- CRM e Leads\n', '')
+          r = r.replace('Com autenticação, RBAC, auditoria server-side, backups, arquivos, WhatsApp oficial, pagamentos e emissão fiscal conforme a operação da gráfica.', 'Com autenticação, RBAC, auditoria server-side, backups, arquivos, pagamentos e emissão fiscal conforme a operação da gráfica.')
+          readme.write_text(r, encoding='utf-8')
+
+      - name: Commitar limpeza
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html README.md
+          git diff --cached --quiet && echo "Nada para commitar" && exit 0
+          git commit -m "Remove CRM e WhatsApp do Nexa ERP"
+          git push
+
+      - name: Remover workflow temporário
+        if: success()
+        run: |
+          git rm .github/workflows/limpar-crm-whatsapp-nexa.yml
+          git commit -m "Remove workflow temporário de limpeza"
+          git push
