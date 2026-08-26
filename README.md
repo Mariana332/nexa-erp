@@ -4,7 +4,6 @@ ERP especializado para gráficas. O IXC é usado apenas como referência de prof
 
 ## Módulos
 
-- CRM e Leads
 - Clientes e histórico 360°
 - Vendedores e comissão
 - Produtos e serviços
@@ -44,7 +43,7 @@ Para produção, a próxima camada deve ser:
 Next.js/React → API/Backend → PostgreSQL → Storage → Integrações
 ```
 
-Com autenticação, RBAC, auditoria server-side, backups, arquivos, WhatsApp oficial, pagamentos e emissão fiscal conforme a operação da gráfica.
+Com autenticação, RBAC, auditoria server-side, backups, arquivos, pagamentos e emissão fiscal conforme a operação da gráfica.
 
 Nunca coloque senhas, tokens ou chaves de API no front-end público.
 

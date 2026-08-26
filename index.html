@@ -247,10 +247,6 @@
                     <i class="fa-solid fa-chart-line w-5"></i>
                     <span>Relatórios</span>
                 </button>
-                <button onclick="switchTab('crm')" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all hover:bg-dark-700 hover:text-white" data-tab="crm">
-                    <i class="fa-solid fa-users-viewfinder w-5"></i>
-                    <span>CRM & Clientes</span>
-                </button>
                 <button onclick="switchTab('estoque')" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all hover:bg-dark-700 hover:text-white" data-tab="estoque">
                     <i class="fa-solid fa-warehouse w-5"></i>
                     <span>Estoque & Insumos</span>
@@ -350,7 +346,7 @@
                             <div>
                                 <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Clientes Cadastrados</p>
                                 <h3 id="dash-total-clientes" class="text-2xl font-extrabold text-white mt-1">0</h3>
-                                <span class="text-xs text-nexa-500 font-medium mt-1 inline-block"><i class="fa-solid fa-user-check"></i> Base CRM Ativa</span>
+                                <span class="text-xs text-nexa-500 font-medium mt-1 inline-block"><i class="fa-solid fa-user-check"></i> Base de Clientes</span>
                             </div>
                             <div class="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-xl">
                                 <i class="fa-solid fa-users"></i>
@@ -415,13 +411,6 @@
                                         </span>
                                         <i class="fa-solid fa-chevron-right text-xs text-gray-500"></i>
                                     </button>
-                                    <button onclick="switchTab('crm')" class="w-full py-3 px-4 bg-dark-700 hover:bg-dark-600 rounded-xl text-sm font-medium text-left flex items-center justify-between transition-all border border-dark-600">
-                                        <span class="flex items-center space-x-3">
-                                            <i class="fa-solid fa-address-book text-nexa-500"></i>
-                                            <span>Cadastrar Novo Cliente (CRM)</span>
-                                        </span>
-                                        <i class="fa-solid fa-chevron-right text-xs text-gray-500"></i>
-                                    </button>
                                 </div>
                             </div>
                             <div class="mt-6 pt-4 border-t border-dark-600 text-center">
@@ -435,7 +424,7 @@
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
                             <h2 class="text-xl font-bold text-white">Gestão de Orçamentos</h2>
-                            <p class="text-sm text-gray-400">Gere orçamentos aplicando sua margem sobre o preço do fornecedor, adicione descontos e envie direto por WhatsApp ou PDF.</p>
+                            <p class="text-sm text-gray-400">Gere orçamentos aplicando sua margem sobre o preço do fornecedor, adicione descontos e gere o PDF da proposta.</p>
                         </div>
                         <button onclick="openNewOrcamentoModal()" class="bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold px-4 py-2.5 rounded-xl text-sm shadow-lg shadow-nexa-500/20 flex items-center justify-center space-x-2 transition-all">
                             <i class="fa-solid fa-plus"></i>
@@ -719,20 +708,7 @@
                         <p class="text-sm text-gray-400">Todos os ajustes gerais da gráfica, num lugar só.</p>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="bg-dark-800 border border-dark-600 rounded-2xl p-6 shadow-xl space-y-3">
-                            <h3 class="font-bold text-white flex items-center space-x-2"><i class="fa-solid fa-percent text-nexa-500"></i><span>Precificação</span></h3>
-                            <p class="text-sm text-gray-400">Markup padrão atual: <strong id="config-markup-display" class="text-nexa-500">100%</strong></p>
-                            <button onclick="openMarkupModal()" class="w-full py-2.5 bg-dark-700 hover:bg-dark-600 border border-dark-600 rounded-xl text-sm font-semibold text-gray-300 transition-all">Editar Markup Geral</button>
-                        </div>
-
-                        <div class="bg-dark-800 border border-dark-600 rounded-2xl p-6 shadow-xl space-y-3">
-                            <h3 class="font-bold text-white flex items-center space-x-2"><i class="fa-brands fa-whatsapp text-emerald-400"></i><span>WhatsApp & Redes Sociais</span></h3>
-                            <p class="text-sm text-gray-400">Número atual: <strong id="config-zap-display" class="text-white">-</strong></p>
-                            <button onclick="openConfigZapModal()" class="w-full py-2.5 bg-dark-700 hover:bg-dark-600 border border-dark-600 rounded-xl text-sm font-semibold text-gray-300 transition-all">Editar WhatsApp / Instagram</button>
-                        </div>
-
-                        <div class="bg-dark-800 border border-dark-600 rounded-2xl p-6 shadow-xl space-y-3 md:col-span-2">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div class="bg-dark-800 border border-dark-600 rounded-2xl p-6 shadow-xl space-y-3 md:col-span-2">
                             <h3 class="font-bold text-white flex items-center space-x-2"><i class="fa-solid fa-location-dot text-nexa-500"></i><span>Endereço da Empresa (impresso nos orçamentos)</span></h3>
                             <div class="flex gap-2">
                                 <input type="text" id="config-endereco-input" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
@@ -761,50 +737,27 @@
                         </div>
                     </div>
                 </section>
-
-                <section id="tab-crm" class="tab-content hidden space-y-6">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                        <div>
-                            <h2 class="text-xl font-bold text-white">CRM & Gestão de Clientes / WhatsApp Central</h2>
-                            <p class="text-sm text-gray-400">Configure o WhatsApp oficial da gráfica para atendimento unificado de todos os vendedores e gerencie seus clientes.</p>
-                        </div>
-                        <div class="flex items-center space-x-3">
-                            <button onclick="openConfigZapModal()" class="bg-dark-700 hover:bg-dark-600 border border-dark-600 text-white font-medium px-4 py-2.5 rounded-xl text-sm flex items-center space-x-2 transition-all">
-                                <i class="fa-brands fa-whatsapp text-emerald-400"></i>
-                                <span>Configurar Zap da Gráfica</span>
-                            </button>
-                            <button onclick="openClientModal()" class="bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold px-4 py-2.5 rounded-xl text-sm shadow-lg shadow-nexa-500/20 flex items-center justify-center space-x-2 transition-all">
-                                <i class="fa-solid fa-user-plus"></i>
-                                <span>Novo Cliente</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- CARD DE CONFIGURAÇÃO DO WHATSAPP CENTRAL DA EMPRESA -->
-                    <div class="bg-dark-800 border border-dark-600 p-5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
-                        <div class="flex items-center space-x-4">
-                            <div class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-xl font-bold flex-shrink-0">
-                                <i class="fa-brands fa-whatsapp"></i>
-                            </div>
-                            <div>
-                                <h4 class="font-bold text-white text-sm">WhatsApp Central Unificado da Gráfica</h4>
-                                <p class="text-xs text-gray-400 mt-0.5">Número ativo para todos os vendedores enviarem orçamentos: <strong id="display-zap-oficial" class="text-emerald-400">(34) 9 9150-1234</strong></p>
-                            </div>
-                        </div>
-                        <button onclick="openConfigZapModal()" class="text-xs text-nexa-500 hover:underline font-semibold whitespace-nowrap">Editar Número Central</button>
-                    </div>
-
-                    <div class="bg-dark-800 border border-dark-600 p-4 rounded-2xl">
-                        <div class="relative w-full sm:w-80">
-                            <i class="fa-solid fa-search absolute left-3 top-3 text-gray-500 text-sm"></i>
-                            <input type="text" id="search-cliente" onkeyup="filterClientes()" placeholder="Buscar cliente por nome ou telefone..." class="w-full bg-dark-700 border border-dark-600 rounded-xl pl-9 pr-4 py-2 text-sm text-white focus:outline-none focus:border-nexa-500">
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="crm-clients-grid"></div>
-                </section>
-
-                <section id="tab-estoque" class="tab-content hidden space-y-6">
+      <!-- NEXA-CRM-REMOVIDO -->
+      <section id="tab-clientes" class="tab-content hidden space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                  <h2 class="text-xl font-bold text-white">Clientes</h2>
+                  <p class="text-sm text-gray-400">Cadastro e histórico dos clientes usados nos orçamentos e pedidos.</p>
+              </div>
+              <button onclick="openClientModal()" class="bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold px-4 py-2.5 rounded-xl text-sm shadow-lg shadow-nexa-500/20 flex items-center justify-center space-x-2 transition-all">
+                  <i class="fa-solid fa-user-plus"></i>
+                  <span>Novo Cliente</span>
+              </button>
+          </div>
+          <div class="bg-dark-800 border border-dark-600 p-4 rounded-2xl">
+              <div class="relative w-full sm:w-80">
+                  <i class="fa-solid fa-search absolute left-3 top-3 text-gray-500 text-sm"></i>
+                  <input type="text" id="search-cliente" onkeyup="filterClientes()" placeholder="Buscar cliente por nome ou telefone..." class="w-full bg-dark-700 border border-dark-600 rounded-xl pl-9 pr-4 py-2 text-sm text-white focus:outline-none focus:border-nexa-500">
+              </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="crm-clients-grid"></div>
+      </section>
+<section id="tab-estoque" class="tab-content hidden space-y-6">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
                             <h2 class="text-xl font-bold text-white">Controle de Estoque & Insumos</h2>
@@ -1489,40 +1442,7 @@
                 <button onclick="salvarMaquina()" class="px-5 py-2 rounded-xl text-sm bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold shadow-lg shadow-nexa-500/20">Salvar Máquina</button>
             </div>
         </div>
-    </div>
-
-    <!-- MODAL: CONFIGURAR WHATSAPP CENTRAL DA EMPRESA -->
-    <div id="modal-config-zap" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
-        <div class="bg-dark-800 border border-dark-600 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5">
-            <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-white flex items-center space-x-2">
-                    <i class="fa-brands fa-whatsapp text-emerald-400"></i>
-                    <span>Configurar WhatsApp da Gráfica</span>
-                </h3>
-                <button onclick="closeModal('modal-config-zap')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
-            </div>
-            <p class="text-xs text-gray-400">Defina o número de WhatsApp único da gráfica. Todos os orçamentos e propostas enviados por qualquer vendedor utilizarão este número para o contato do cliente.</p>
-
-            <div class="space-y-4">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-400 mb-1">Número de WhatsApp (com DDD)</label>
-                    <input type="text" id="input-zap-oficial" placeholder="(34) 99150-1234" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-400 mb-1">Instagram / Redes Sociais da Gráfica</label>
-                    <input type="text" id="input-instagram" value="@nexaprint.araxa" class="w-full bg-dark-700 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-nexa-500">
-                </div>
-            </div>
-
-            <div class="flex justify-end space-x-3 pt-4 border-t border-dark-600">
-                <button onclick="closeModal('modal-config-zap')" class="px-4 py-2 rounded-xl text-sm bg-dark-700 hover:bg-dark-600 text-gray-300 font-medium">Cancelar</button>
-                <button onclick="salvarConfigZap()" class="px-5 py-2 rounded-xl text-sm bg-nexa-500 hover:bg-nexa-600 text-dark-900 font-bold shadow-lg shadow-nexa-500/20">Salvar Configuração</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODAL: IMPRESSÃO / PDF / WHATSAPP ORÇAMENTO -->
-    <div id="modal-print" class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center hidden p-4">
+    </div> class="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center hidden p-4">
         <div class="bg-white text-dark-900 w-full max-w-2xl rounded-2xl p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto relative">
             <div class="flex items-center justify-between no-print border-b pb-4">
                 <span class="font-bold text-gray-700">Visualizar Proposta / Orçamento</span>
@@ -1550,7 +1470,6 @@
                             </div>
                             <p class="text-xs text-gray-500 mt-0.5">Sua idéia impressa com velocidade e qualidade.</p>
                             <p class="text-xs text-gray-600 font-medium mt-1" id="print-empresa-end">Rua Celimério Guimarães, 123 - Centro - Araxá/MG</p>
-                            <p class="text-xs text-gray-500" id="print-empresa-zap-insta">WhatsApp: (34) 9 9150 1234 | @nexaprint.araxa</p>
                         </div>
                     </div>
                     <div class="text-right">
@@ -1673,8 +1592,6 @@
         let currentProfile = null;
         let globalMarkup = 100;
         let empresaEndereco = "";
-        let empresaZap = "";
-        let empresaInsta = "";
         let currentPrintOrcId = null;
 
         // Caches locais (espelham o banco após cada carregamento). Valores monetários em CENTAVOS.
@@ -1904,7 +1821,7 @@
 
         const pageTitles = {
             dashboard: 'Dashboard Geral', orcamentos: 'Gestão de Orçamentos', vendas: 'Vendas & Acompanhamento de Produção',
-            produtos: 'Tabela & Produtos (Card)', financeiro: 'Caixa & Financeiro', vendedores: 'Vendedores & Controle de Vendas', crm: 'CRM & Clientes',
+            produtos: 'Tabela & Produtos (Card)', financeiro: 'Caixa & Financeiro', vendedores: 'Vendedores & Controle de Vendas', clientes: 'Clientes',
             estoque: 'Estoque & Insumos', maquinas: 'Máquinas & Serviços', fornecedores: 'Fornecedores',
             relatorios: 'Relatórios', configuracoes: 'Configurações do Sistema'
         };
@@ -2035,8 +1952,6 @@
             if (cfgRes.data) {
                 globalMarkup = Number(cfgRes.data.markup_padrao);
                 empresaEndereco = cfgRes.data.endereco || '';
-                empresaZap = cfgRes.data.whatsapp || '';
-                empresaInsta = cfgRes.data.instagram || '';
                 if (cfgRes.data.cor_primaria) aplicarCorPersonalizada(cfgRes.data.cor_primaria, false);
             }
         }
@@ -3554,7 +3469,7 @@
             const link = `${window.location.origin}${window.location.pathname}?orc=${o.tokenPublico}`;
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(link).then(() => {
-                    alert('Link copiado! Cole no WhatsApp ou envie pro cliente:\n\n' + link);
+                    alert('Link copiado! Compartilhe este link com o cliente:\n\n' + link);
                 }).catch(() => { prompt('Copie o link abaixo:', link); });
             } else {
                 prompt('Copie o link abaixo:', link);
@@ -3590,7 +3505,6 @@
             document.getElementById('print-obs').innerText = o.obs || 'Nenhuma observação informada. Validade: 7 dias.';
             document.getElementById('print-empresa-end').innerText = empresaEndereco;
             document.getElementById('input-empresa-endereco').value = empresaEndereco;
-            document.getElementById('print-empresa-zap-insta').innerText = `WhatsApp: ${empresaZap} | ${empresaInsta}`;
             openModal('modal-print');
         }
 
@@ -3632,25 +3546,7 @@
             document.getElementById('print-obs').innerText = `Status de produção: ${v.statusProd} | Pagamento: ${v.statusPagamento}`;
             document.getElementById('print-empresa-end').innerText = empresaEndereco;
             document.getElementById('input-empresa-endereco').value = empresaEndereco;
-            document.getElementById('print-empresa-zap-insta').innerText = `WhatsApp: ${empresaZap} | ${empresaInsta}`;
             openModal('modal-print');
-        }
-
-        function openConfigZapModal() {
-            document.getElementById('input-zap-oficial').value = empresaZap;
-            document.getElementById('input-instagram').value = empresaInsta;
-            openModal('modal-config-zap');
-        }
-
-        async function salvarConfigZap() {
-            const zap = document.getElementById('input-zap-oficial').value;
-            const insta = document.getElementById('input-instagram').value;
-            const { error } = await sb.from('config').update({ whatsapp: zap, instagram: insta }).eq('id', 1);
-            if (error) { alertaErro('salvar a configuração', error); return; }
-            empresaZap = zap; empresaInsta = insta;
-            document.getElementById('display-zap-oficial').innerText = empresaZap;
-            closeModal('modal-config-zap');
-            alert('WhatsApp central da gráfica atualizado com sucesso para todos os vendedores!');
         }
 
         let enderecoDebounce;
